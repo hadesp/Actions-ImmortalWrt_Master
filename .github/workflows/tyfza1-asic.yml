@@ -23,8 +23,10 @@ jobs:
           sed -i 's@https://github.com/crysister/rtl9617c-packages.git;main@https://github.com/crysister/rtl9617c-packages.git^9c45534ba70822b4fa00bb37a0a943c271ece5a7@' feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          git clone https://github.com/vernesong/OpenClash.git /tmp/openclash-src
-          git -C /tmp/openclash-src checkout e553e82e01c697aefbe1555261a503f425e00ccd
+          git init /tmp/openclash-src
+          git -C /tmp/openclash-src remote add origin https://github.com/vernesong/OpenClash.git
+          git -C /tmp/openclash-src fetch --depth=1 origin e553e82e01c697aefbe1555261a503f425e00ccd
+          git -C /tmp/openclash-src checkout --detach FETCH_HEAD
           cp -a /tmp/openclash-src/luci-app-openclash package/
       - name: Configure
         run: |
