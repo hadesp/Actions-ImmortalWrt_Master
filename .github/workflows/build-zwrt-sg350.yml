@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: zwrt-sg350-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -46,11 +46,17 @@ jobs:
           CONFIG_TARGET_zte=y
           CONFIG_TARGET_zte_zx279133=y
           CONFIG_TARGET_zte_zx279133_DEVICE_star_sg350h=y
+          CONFIG_PACKAGE_luci-app-zte-iptv=y
+          CONFIG_PACKAGE_zte-iptv-omcproxy=y
+          CONFIG_PACKAGE_zte-iptv-msd=y
           CONFIG_TARGET_ROOTFS_INITRAMFS=y
           CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y
           EOF
           make defconfig
           grep -q '^CONFIG_TARGET_zte_zx279133_DEVICE_star_sg350h=y' .config
+          grep -q '^CONFIG_PACKAGE_luci-app-zte-iptv=y' .config
+          grep -q '^CONFIG_PACKAGE_zte-iptv-omcproxy=y' .config
+          grep -q '^CONFIG_PACKAGE_zte-iptv-msd=y' .config
           ./scripts/diffconfig.sh > sg350.diffconfig
           git rev-parse HEAD > source-commit.txt
           ./scripts/feeds list -s > feeds-revisions.txt
@@ -71,6 +77,7 @@ jobs:
           cp bin/targets/zte/zx279133/*sg350* deliverables/
           cp .config sg350.diffconfig source-commit.txt feeds-revisions.txt deliverables/
           cp bin/targets/zte/zx279133/profiles.json deliverables/
+          cp bin/targets/zte/zx279133/*.manifest deliverables/
           find deliverables -name '*sysupgrade.bin' -size +0c | grep -q .
           find deliverables -name '*initramfs*' -size +0c | grep -q .
           cd deliverables
@@ -78,7 +85,7 @@ jobs:
       - name: Upload SG350 firmware
         uses: actions/upload-artifact@v4
         with:
-          name: ZWRT-SG350-next-a6295abe
+          name: ZWRT-SG350-IPTV-next-a6295abe
           path: zwrt/deliverables/
           include-hidden-files: true
           if-no-files-found: error
