@@ -23,16 +23,23 @@ jobs:
         run: |
           git clone --filter=blob:none https://github.com/crysister/rtl9617c-immortalwrt.git openwrt
           cd openwrt
-          git checkout d745e5a6e466764bc1c7af2fc49a3db9030fab35
-          sed -i 's@https://github.com/crysister/rtl9617c-packages.git;main@https://github.com/crysister/rtl9617c-packages.git^9c45534ba70822b4fa00bb37a0a943c271ece5a7@' feeds.conf.default
+          git checkout 84d4fbf98ccbf2f060dcf93c2ed044886312a0d3
+          sed -i 's@https://github.com/crysister/rtl9617c-packages.git;main@https://github.com/crysister/rtl9617c-packages.git^c9d517b3f820e2f95fbc02466e6ca94b55b1c5b0@' feeds.conf.default
           ./scripts/feeds update -a
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('feeds/rtl9617c/openwrt-fttr/fttr/Makefile')
+          s = p.read_text()
+          assert '+dnsmasq' in s
+          p.write_text(s.replace('+dnsmasq', '+dnsmasq-full'))
+          PY
           ./scripts/feeds install -a
           git init /tmp/openclash-src
           git -C /tmp/openclash-src remote add origin https://github.com/vernesong/OpenClash.git
           git -C /tmp/openclash-src fetch --depth=1 origin e553e82e01c697aefbe1555261a503f425e00ccd
           git -C /tmp/openclash-src checkout --detach FETCH_HEAD
           cp -a /tmp/openclash-src/luci-app-openclash package/
-      - name: Configure
+      - name: Configure and check package conflicts
         run: |
           cd openwrt
           printf '%s\n' \
@@ -40,33 +47,90 @@ jobs:
             'CONFIG_TARGET_rtl9617c_generic=y' \
             'CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g_asic=y' \
             'CONFIG_TARGET_ROOTFS_INITRAMFS=y' \
-            'CONFIG_PACKAGE_luci=y' \
             'CONFIG_LUCI_LANG_zh_Hans=y' \
-            'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI=y' \
+            'CONFIG_FTTR_PLATFORM_TIANYI_TYFZA1=y' \
+            '# CONFIG_PACKAGE_dnsmasq is not set' \
+            '# CONFIG_PACKAGE_tc-tiny is not set' \
+            '# CONFIG_PACKAGE_luci-app-rtl9617c-qos is not set' \
+            'CONFIG_PACKAGE_luci=y' \
+            'CONFIG_PACKAGE_luci-theme-argon=y' \
+            'CONFIG_PACKAGE_luci-theme-bootstrap=y' \
+            'CONFIG_PACKAGE_luci-app-firewall=y' \
+            'CONFIG_PACKAGE_luci-app-package-manager=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-pon=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-pe=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2=y' \
-            'CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI=y' \
-            'CONFIG_PACKAGE_kmod-rtl9617c-dpi=y' \
-            'CONFIG_PACKAGE_kmod-rtl9617c-wfo=y' \
-            'CONFIG_PACKAGE_kmod-rtl9617c-pe=y' \
-            'CONFIG_PACKAGE_luci-i18n-rtl9617c-qos-v2-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2=y' \
-            'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD=y' \
-            'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2_WITH_OMCPROXY=y' \
-            'CONFIG_PACKAGE_rtl9617c-iptv-m2u-joiner=y' \
-            'CONFIG_PACKAGE_rtl9617c-iptv-msd=y' \
-            'CONFIG_PACKAGE_rtp2httpd=y' \
-            'CONFIG_PACKAGE_omcproxy=y' \
-            'CONFIG_PACKAGE_luci-i18n-rtl9617c-iptv-v2-zh-cn=y' \
-            'CONFIG_PACKAGE_luci-app-rtl9617c-fxs=y' \
             'CONFIG_PACKAGE_luci-app-fttr=y' \
-            'CONFIG_PACKAGE_luci-app-openclash=y' > .config
+            'CONFIG_PACKAGE_luci-app-rtl9617c-fxs=y' \
+            'CONFIG_PACKAGE_luci-app-openclash=y' \
+            'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-package-manager-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-fttr-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-rtl9617c-fxs-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-rtl9617c-pe-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-rtl9617c-pon-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-rtl9617c-qos-v2-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-i18n-argon-config-zh-cn=y' \
+            'CONFIG_PACKAGE_kmod-rtl9617c-dpi=y' \
+            'CONFIG_PACKAGE_kmod-rtl9617c-pe=y' \
+            'CONFIG_PACKAGE_kmod-rtl9617c-wfo=y' \
+            'CONFIG_PACKAGE_rtl9617c-pe-offload=y' \
+            'CONFIG_PACKAGE_rtl9617c-wfo-firmware=y' \
+            'CONFIG_PACKAGE_rtl9617c-pon-control=y' \
+            'CONFIG_PACKAGE_rtl9617c-fxs-h248=y' \
+            'CONFIG_PACKAGE_rtl9617c-fxs-v90d=y' \
+            'CONFIG_PACKAGE_openwrt-fttr=y' \
+            'CONFIG_PACKAGE_omcproxy=y' \
+            'CONFIG_PACKAGE_kmod-sched-ets=y' \
+            'CONFIG_PACKAGE_kmod-sched-mqprio=y' \
+            'CONFIG_PACKAGE_kmod-sched-flower=y' \
+            'CONFIG_PACKAGE_kmod-sched-act-police=y' \
+            'CONFIG_PACKAGE_tc-full=y' \
+            'CONFIG_PACKAGE_dnsmasq-full=y' \
+            'CONFIG_PACKAGE_htop=y' \
+            'CONFIG_PACKAGE_iperf3=y' \
+            'CONFIG_PACKAGE_ethtool=y' \
+            'CONFIG_PACKAGE_socat=y' \
+            'CONFIG_PACKAGE_squashfs-tools-unsquashfs=y' \
+            'CONFIG_PACKAGE_autocore=y' \
+            'CONFIG_PACKAGE_kmod-tun=y' \
+            'CONFIG_PACKAGE_kmod-nft-tproxy=y' \
+            'CONFIG_PACKAGE_luci-compat=y' \
+            'CONFIG_PACKAGE_ip-full=y' > .config
           make defconfig
-          grep -qx 'CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g_asic=y' .config
-          for p in kmod-rtl9617c-dpi kmod-rtl9617c-wfo kmod-rtl9617c-pe rtl9617c-iptv-m2u-joiner rtl9617c-iptv-msd rtp2httpd omcproxy luci-app-openclash luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-app-rtl9617c-qos-v2 luci-app-rtl9617c-iptv-v2 luci-app-rtl9617c-fxs luci-app-fttr luci-i18n-base-zh-cn luci-i18n-rtl9617c-qos-v2-zh-cn luci-i18n-rtl9617c-iptv-v2-zh-cn; do
+          for p in luci luci-theme-argon luci-theme-bootstrap luci-app-firewall luci-app-package-manager luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-app-rtl9617c-qos-v2 luci-app-fttr luci-app-rtl9617c-fxs luci-app-openclash luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-package-manager-zh-cn luci-i18n-fttr-zh-cn luci-i18n-rtl9617c-fxs-zh-cn luci-i18n-rtl9617c-pe-zh-cn luci-i18n-rtl9617c-pon-zh-cn luci-i18n-rtl9617c-qos-v2-zh-cn luci-i18n-argon-config-zh-cn kmod-rtl9617c-dpi kmod-rtl9617c-pe kmod-rtl9617c-wfo rtl9617c-pe-offload rtl9617c-wfo-firmware rtl9617c-pon-control rtl9617c-fxs-h248 rtl9617c-fxs-v90d openwrt-fttr omcproxy kmod-sched-ets kmod-sched-mqprio kmod-sched-flower kmod-sched-act-police tc-full dnsmasq-full htop iperf3 ethtool socat squashfs-tools-unsquashfs autocore kmod-tun kmod-nft-tproxy luci-compat ip-full; do
             grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "Missing required package: $p"; exit 1; }
           done
+          ! grep -qx 'CONFIG_PACKAGE_dnsmasq=y' .config
+          ! grep -qx 'CONFIG_PACKAGE_tc-tiny=y' .config
+          ! grep -qx 'CONFIG_PACKAGE_luci-app-rtl9617c-qos=y' .config
+      - name: Add OpenClash ARM64 core and defaults
+        run: |
+          cd openwrt
+          mkdir -p files/etc/openclash/core files/etc/uci-defaults /tmp/openclash-core
+          curl -fL --retry 3 --connect-timeout 20 'https://raw.githubusercontent.com/vernesong/OpenClash/b39bb7f427773b2058e2458b05d2903165150a09/master/meta/clash-linux-arm64.tar.gz' -o /tmp/openclash-core.tar.gz
+          tar -xzf /tmp/openclash-core.tar.gz -C /tmp/openclash-core
+          core=$(find /tmp/openclash-core -type f -name 'clash*' | head -n1)
+          test -n "$core"
+          file "$core" | grep -q 'ARM aarch64'
+          install -m0755 "$core" files/etc/openclash/core/clash_meta
+          cat > files/etc/uci-defaults/99-local-defaults <<'SH'
+          #!/bin/sh
+          uci set luci.main.lang='zh_cn'
+          uci set luci.main.mediaurlbase='/luci-static/argon'
+          uci set firewall.@defaults[0].flow_offloading='0'
+          uci set firewall.@defaults[0].flow_offloading_hw='0'
+          uci set openclash.config.enable='0'
+          uci set openclash.config.core_version='linux-arm64'
+          uci set openclash.config.core_type='Meta'
+          uci commit luci
+          uci commit firewall
+          uci commit openclash
+          exit 0
+          SH
+          chmod 0755 files/etc/uci-defaults/99-local-defaults
       - name: Download source packages
         run: |
           cd openwrt
@@ -78,11 +142,22 @@ jobs:
             tail -n 80 build.log
             make -j1 V=s > retry.log 2>&1 || { tail -n 200 retry.log; exit 1; }
           fi
+      - name: Verify firmware package manifest
+        run: |
+          cd openwrt
+          manifest=bin/targets/rtl9617c/generic/immortalwrt-rtl9617c-generic-tianyi_tyfza1_2p5g_asic.manifest
+          test -s "$manifest"
+          for p in luci luci-theme-argon luci-theme-bootstrap luci-app-firewall luci-app-package-manager luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-app-rtl9617c-qos-v2 luci-app-fttr luci-app-rtl9617c-fxs luci-app-openclash luci-i18n-base-zh-cn luci-i18n-firewall-zh-cn luci-i18n-package-manager-zh-cn luci-i18n-fttr-zh-cn luci-i18n-rtl9617c-fxs-zh-cn luci-i18n-rtl9617c-pe-zh-cn luci-i18n-rtl9617c-pon-zh-cn luci-i18n-rtl9617c-qos-v2-zh-cn luci-i18n-argon-config-zh-cn kmod-rtl9617c-dpi kmod-rtl9617c-pe kmod-rtl9617c-wfo rtl9617c-pe-offload rtl9617c-wfo-firmware rtl9617c-pon-control rtl9617c-fxs-h248 rtl9617c-fxs-v90d openwrt-fttr omcproxy kmod-sched-ets kmod-sched-mqprio kmod-sched-flower kmod-sched-act-police tc-full dnsmasq-full htop iperf3 ethtool socat squashfs-tools-unsquashfs autocore kmod-tun kmod-nft-tproxy luci-compat ip-full; do
+            grep -E "^${p}[[:space:]]" "$manifest" >/dev/null || { echo "Package absent from firmware: $p"; exit 1; }
+          done
+          test -s files/etc/openclash/core/clash_meta
+          sha256sum files/etc/openclash/core/clash_meta > bin/targets/rtl9617c/generic/openclash-core.sha256
       - name: Save diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tyfza1-build-diagnostics
+          include-hidden-files: true
           if-no-files-found: ignore
           path: |
             openwrt/*.log
@@ -91,9 +166,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tyfza1-2p5g-asic-immortalwrt-openclash
+          include-hidden-files: true
           if-no-files-found: error
           path: |
             openwrt/bin/targets/rtl9617c/generic/*.itb
             openwrt/bin/targets/rtl9617c/generic/*.manifest
             openwrt/bin/targets/rtl9617c/generic/sha256sums
+            openwrt/bin/targets/rtl9617c/generic/openclash-core.sha256
             openwrt/.config
