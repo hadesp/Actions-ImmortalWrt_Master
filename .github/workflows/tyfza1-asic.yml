@@ -27,6 +27,7 @@ jobs:
           sed -i 's@https://github.com/crysister/rtl9617c-packages.git;main@https://github.com/crysister/rtl9617c-packages.git^9c45534ba70822b4fa00bb37a0a943c271ece5a7@' feeds.conf.default
           ./scripts/feeds update -a
           ./scripts/feeds install -a
+          ./feeds/rtl9617c/apply-luci-patches.sh
           git init /tmp/openclash-src
           git -C /tmp/openclash-src remote add origin https://github.com/vernesong/OpenClash.git
           git -C /tmp/openclash-src fetch --depth=1 origin e553e82e01c697aefbe1555261a503f425e00ccd
@@ -41,11 +42,22 @@ jobs:
             'CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g_asic=y' \
             'CONFIG_TARGET_ROOTFS_INITRAMFS=y' \
             'CONFIG_PACKAGE_luci=y' \
+            'CONFIG_LUCI_LANG_zh_Hans=y' \
             'CONFIG_PACKAGE_luci-i18n-base-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-pon=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-pe=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2=y' \
+            'CONFIG_PACKAGE_luci-i18n-rtl9617c-qos-v2-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2=y' \
+            'CONFIG_PACKAGE_luci-i18n-rtl9617c-iptv-v2-zh-cn=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-fxs=y' \
+            'CONFIG_PACKAGE_luci-app-fttr=y' \
             'CONFIG_PACKAGE_luci-app-openclash=y' > .config
           make defconfig
           grep -qx 'CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g_asic=y' .config
-          grep -qx 'CONFIG_PACKAGE_luci-app-openclash=y' .config
+          for p in luci-app-openclash luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-app-rtl9617c-qos-v2 luci-app-rtl9617c-iptv-v2 luci-app-rtl9617c-fxs luci-app-fttr luci-i18n-base-zh-cn luci-i18n-rtl9617c-qos-v2-zh-cn luci-i18n-rtl9617c-iptv-v2-zh-cn; do
+            grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "Missing required package: $p"; exit 1; }
+          done
       - name: Download source packages
         run: |
           cd openwrt
