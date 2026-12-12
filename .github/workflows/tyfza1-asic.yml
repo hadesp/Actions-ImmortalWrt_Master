@@ -47,15 +47,25 @@ jobs:
             'CONFIG_PACKAGE_luci-app-rtl9617c-pon=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-pe=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2_WITH_DPI=y' \
+            'CONFIG_PACKAGE_kmod-rtl9617c-dpi=y' \
+            'CONFIG_PACKAGE_kmod-rtl9617c-wfo=y' \
+            'CONFIG_PACKAGE_kmod-rtl9617c-pe=y' \
             'CONFIG_PACKAGE_luci-i18n-rtl9617c-qos-v2-zh-cn=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD=y' \
+            'CONFIG_PACKAGE_luci-app-rtl9617c-iptv-v2_WITH_OMCPROXY=y' \
+            'CONFIG_PACKAGE_rtl9617c-iptv-m2u-joiner=y' \
+            'CONFIG_PACKAGE_rtl9617c-iptv-msd=y' \
+            'CONFIG_PACKAGE_rtp2httpd=y' \
+            'CONFIG_PACKAGE_omcproxy=y' \
             'CONFIG_PACKAGE_luci-i18n-rtl9617c-iptv-v2-zh-cn=y' \
             'CONFIG_PACKAGE_luci-app-rtl9617c-fxs=y' \
             'CONFIG_PACKAGE_luci-app-fttr=y' \
             'CONFIG_PACKAGE_luci-app-openclash=y' > .config
           make defconfig
           grep -qx 'CONFIG_TARGET_rtl9617c_generic_DEVICE_tianyi_tyfza1_2p5g_asic=y' .config
-          for p in luci-app-openclash luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-app-rtl9617c-qos-v2 luci-app-rtl9617c-iptv-v2 luci-app-rtl9617c-fxs luci-app-fttr luci-i18n-base-zh-cn luci-i18n-rtl9617c-qos-v2-zh-cn luci-i18n-rtl9617c-iptv-v2-zh-cn; do
+          for p in kmod-rtl9617c-dpi kmod-rtl9617c-wfo kmod-rtl9617c-pe rtl9617c-iptv-m2u-joiner rtl9617c-iptv-msd rtp2httpd omcproxy luci-app-openclash luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-app-rtl9617c-qos-v2 luci-app-rtl9617c-iptv-v2 luci-app-rtl9617c-fxs luci-app-fttr luci-i18n-base-zh-cn luci-i18n-rtl9617c-qos-v2-zh-cn luci-i18n-rtl9617c-iptv-v2-zh-cn; do
             grep -qx "CONFIG_PACKAGE_${p}=y" .config || { echo "Missing required package: $p"; exit 1; }
           done
       - name: Download source packages
