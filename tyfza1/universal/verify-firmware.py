@@ -35,6 +35,24 @@ subprocess.run(['staging_dir/host/bin/dumpimage', '-T', 'flat_dt', '-p', '1', '-
 compatible = subprocess.check_output(['fdtget', '-t', 's', str(dtb), '/', 'compatible'], text=True).split()
 if compatible[0] != 'tianyi,tyfza1-universal':
     raise SystemExit('Universal FIT did not use the bootstrap device tree')
+def verify_leds(profile, blob):
+    def prop(node, name, kind='u'):
+        return subprocess.check_output(['fdtget', '-t', kind, str(blob), node, name], text=True).strip()
+    asic = profile.endswith('_asic')
+    # Tuples specify label, absolute GPIO and active-low flag.
+    lamps = {'power': ('LED_PWR_G', 11, 0) if asic else ('LED_PWR_G', 70, 1),
+             'phone': ('LED_FXS', 12, 0) if asic else ('LED_FXS', 139, 1),
+             'pon': ('LED_PON', 9, 1), 'los': ('LED_LOS', 10, 1)}
+    pins = [0, 1, 3, 4] if asic else [11, 12, 3, 4]
+    for i, pin in enumerate(pins):
+        lamps[f'lan{i+1}'] = (f'LED_EPHY{3-i if asic else i}', pin, int(asic or i >= 2))
+    for name, (label, pin, polarity) in lamps.items():
+        path = '/leds/' + name
+        bank = int(prop('/soc/gpio@4f43292c0/bank@' + str(pin // 32), 'phandle'))
+        if prop(path, 'label', 's') != label or list(map(int, prop(path, 'gpios').split())) != [bank, pin % 32, polarity]:
+            raise SystemExit(f'Incorrect LED mapping for {profile} {name}')
+    return lamps
+
 embedded = {}
 for profile, model in models.items():
     data = subprocess.check_output(['fdtget', '-t', 'bx', str(dtb), '/tyfza1-variants/' + profile, 'data'], text=True)
@@ -42,10 +60,11 @@ for profile, model in models.items():
     candidates = list(Path('build_dir').glob('target-*/linux-rtl9617c_generic/image-' + model['dts'] + '.dtb'))
     if len(candidates) != 1 or payload != candidates[0].read_bytes():
         raise SystemExit(f'Embedded DTS differs from the original compiled board tree: {profile}')
-    embedded[profile] = {'board': model['board'], 'size': len(payload), 'sha256': hashlib.sha256(payload).hexdigest()}
+    embedded[profile] = {'board': model['board'], 'size': len(payload), 'sha256': hashlib.sha256(payload).hexdigest(),
+                         'leds': verify_leds(profile, candidates[0])}
 report = {'profile': 'tianyi_tyfza1_universal', 'experimental': True, 'hardware_tested': False,
           'required_packages': len(package_file.read_text().split()), 'package_check': 'passed',
           'supported_devices': sorted(expected), 'embedded_original_dtbs': embedded,
-          'boot_selection': 'GPIO113:111 revision strap and external RTL8221B PHY, before device initialization'}
+          'boot_selection': 'UMM1001M double read at PHY 15, GPIO113:111 fallback and external RTL8221B PHY, before device initialization'}
 (out / 'firmware-verification.json').write_text(json.dumps(report, indent=2) + '\n')
 print(json.dumps(report, indent=2))

@@ -129,12 +129,58 @@ static int __init ty_detect_phy(void __iomem *per, u64 freq)
 	return unexpected ? -ENODEV : 0;
 }
 
+/*
+ * Mirror cane_mdio_read_direct() in the pinned openwrt-fttr driver.
+ * C22 writes ONLY set the indirect read address at PHY 15. Never touch
+ * the data-write window (0x12/0x13), SPI, PROG_B or reset lines.
+ */
+static int __init ty_cane_id(void __iomem *per, u64 freq)
+{
+	const u32 addr = 0x00c00044U;
+	int ret, lo, hi;
+
+	ret = ty_mdio_xfer(per, 15U | (0x10U << 8), addr & 0xffffU, false, freq);
+	if (ret < 0)
+		return ret;
+	ret = ty_mdio_xfer(per, 15U | (0x11U << 8), (addr >> 16) | 0x8000U,
+			   false, freq);
+	if (ret < 0)
+		return ret;
+	lo = ty_mdio_xfer(per, 15U | (0x14U << 8) | TY_MDIO_READ, 0, true, freq);
+	if (lo < 0)
+		return lo;
+	hi = ty_mdio_xfer(per, 15U | (0x15U << 8) | TY_MDIO_READ, 0, true, freq);
+	return hi < 0 ? hi : lo;
+}
+
+/* An unconfigured FPGA can return all zeroes or ones. Only a positive
+ * UMM1001M signature overrides the GPIO fallback. Allow cold power-up.
+ */
+static bool __init ty_has_umm1001m(void __iomem *per, u64 freq)
+{
+	int i, matches = 0;
+
+	for (i = 0; i < 21; i++) {
+		int id = ty_cane_id(per, freq);
+
+		if (id < 0)
+			break;
+		matches = id == 0x9690 ? matches + 1 : 0;
+		if (matches == 2)
+			return true;
+		if (i < 20)
+			ty_wait_us(50000, freq);
+	}
+	return false;
+}
+
 static int __init ty_detect_variant(void)
 {
 	void __iomem *per, *global;
 	u32 cfg, mux, mdio_cfg, mdio_addr, mdio_data, strap, sample;
 	u64 freq = read_sysreg(cntfrq_el0);
 	int i, phy, result;
+	bool umm, unstable = false;
 
 	if (!freq)
 		return -EIO;
@@ -146,24 +192,21 @@ static int __init ty_detect_variant(void)
 		early_iounmap(per, 4096);
 		return -ENOMEM;
 	}
-	/* GPIO113:111, raw 110 selects ASIC; vendor fallback selects FPGA. */
+	/* Sample the vendor straps as a fallback for boards without an ID. */
 	cfg = readl(per + TY_GPIO_CFG);
 	mux = readl(global + TY_GPIO_MUX);
 	writel(mux | TY_GPIO_MASK, global + TY_GPIO_MUX);
 	writel(cfg | TY_GPIO_MASK, per + TY_GPIO_CFG);
 	ty_wait_us(20, freq);
 	strap = (readl(per + TY_GPIO_IN) >> 15) & 7;
-	result = 0;
 	for (i = 0; i < 3; i++) {
 		ty_wait_us(20, freq);
 		sample = (readl(per + TY_GPIO_IN) >> 15) & 7;
 		if (sample != strap)
-			result = -EIO;
+			unstable = true;
 	}
 	writel(mux, global + TY_GPIO_MUX);
 	writel(cfg, per + TY_GPIO_CFG);
-	if (result)
-		goto out;
 
 	mdio_cfg = readl(per + TY_MDIO_CFG);
 	mdio_addr = readl(per + TY_MDIO_ADDR);
@@ -173,11 +216,18 @@ static int __init ty_detect_variant(void)
 	       per + TY_MDIO_CFG);
 	ty_wait_us(1000, freq);
 	phy = ty_detect_phy(per, freq);
+	umm = phy >= 0 && ty_has_umm1001m(per, freq);
 	writel(mdio_addr, per + TY_MDIO_ADDR);
 	writel(mdio_data, per + TY_MDIO_WRDATA);
 	writel(mdio_cfg, per + TY_MDIO_CFG);
-	result = phy < 0 ? phy : (phy ? 0 : 2) + (strap == 6 ? 1 : 0);
-out:
+	if (phy < 0)
+		result = phy;
+	else if (unstable && !umm)
+		result = -EIO;
+	else
+		result = (phy ? 0 : 2) + (umm || strap == 6);
+	pr_info("TYFZA1 universal: GPIO=%u unstable=%d UMM1001M=%d RTL8221B=%d\n",
+		strap, unstable, umm, phy);
 	early_iounmap(global, 4096);
 	early_iounmap(per, 4096);
 	return result;

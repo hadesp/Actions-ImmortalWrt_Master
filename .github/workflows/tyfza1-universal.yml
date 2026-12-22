@@ -1,20 +1,11 @@
 name: TYFZA1 Four-Model Universal Experimental
-run-name: TYFZA1 四款通用实验版 · 2026-12-22 · OpenClash/QoS/IPTV/中文
+run-name: TYFZA1 四款通用实验版 · ASIC ID + LED v2 · OpenClash/QoS/IPTV/中文
 
 on:
   push:
     branches: [codex/tyfza1-universal-20261222]
     paths: [.github/workflows/tyfza1-universal.yml, 'tyfza1/**']
   workflow_dispatch:
-    inputs:
-      models:
-        description: '分别编译两款2.5G，也可只选ASIC或FPGA'
-        type: choice
-        default: 2p5g-both
-        options:
-          - 2p5g-both
-          - tianyi_tyfza1_2p5g_asic
-          - tianyi_tyfza1_2p5g
 
 permissions:
   contents: write
@@ -36,7 +27,7 @@ jobs:
       matrix: ${{ steps.models.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
-      - name: Select separate ASIC and FPGA builds
+      - name: Select universal firmware
         id: models
         env:
           MODEL_SELECTION: tianyi_tyfza1_universal
@@ -72,7 +63,7 @@ jobs:
           git -C /workdir/openclash checkout --detach FETCH_HEAD
           test ! -e package/luci-app-openclash
           cp -a /workdir/openclash/luci-app-openclash package/
-      - name: Resolve and verify both device configurations
+      - name: Resolve and verify universal configuration
         run: |
           mkdir -p "$GITHUB_WORKSPACE/preflight/configs"
           cd /workdir/openwrt
@@ -111,6 +102,7 @@ jobs:
           test -n "$core"
           file "$core" | grep -q 'ARM aarch64'
           install -m0755 "$core" files/etc/openclash/core/clash_meta
+          install -m0755 "$GITHUB_WORKSPACE/tyfza1/universal/led-upgrade.sh" files/etc/uci-defaults/zz-tyfza1-led-v2
           install -m0755 "$GITHUB_WORKSPACE/tyfza1/defaults.sh" files/etc/uci-defaults/zz-tyfza1-defaults
           cp "$GITHUB_WORKSPACE/tyfza1/build-lock.env" "$GITHUB_WORKSPACE/preflight/"
           cp source-revisions.json "$GITHUB_WORKSPACE/preflight/"
@@ -234,11 +226,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="tyfza1-${HARDWARE}-20261222-${GITHUB_RUN_NUMBER}"
+          tag="tyfza1-${HARDWARE}-20261223-${GITHUB_RUN_NUMBER}"
           cat > release-notes.md <<EOF
           TYFZA1 ${HARDWARE} — ImmortalWrt (source 683c49de1d5b)
 
           Profile: ${PROFILE}
+          v2 checks the UMM1001M ID twice before falling back to GPIO straps.
+          Preserved stock FPGA LAN LED settings migrate on ASIC. Custom layouts stay intact.
+          This builds Linux firmware only. U-Boot is unchanged.
           Includes OpenClash + ARM64 Meta core, PE/WFO and hardware flow offload,
           QoS v2/DPI, IPTV v2, PON/FTTR/FXS and Simplified Chinese LuCI.
           Universal selector simulations and package preflight passed. This image passed package manifest
@@ -247,5 +242,5 @@ jobs:
           Experimental four-model boot selector: physical hardware validation is still required.
           EOF
           gh release create "$tag" firmware/* firmware/.config --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "TYFZA1 四款通用实验版 2026-12-22" --prerelease --notes-file release-notes.md
+            --target "$GITHUB_SHA" --title "TYFZA1 四款通用实验版 ASIC ID + LED v2" --prerelease --notes-file release-notes.md
           echo "Download: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
