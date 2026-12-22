@@ -53,6 +53,8 @@ squashfs-tools-unsquashfs
 luci-app-rtl9617c-fxs
 luci-i18n-rtl9617c-fxs-zh-cn
 kmod-rtl9617c-fxs
+audio-support
+kmod-sound-core
 rtl9617c-fxs-tools
 rtl9617c-fxs-h248
 luci-app-rtl9617c-status-temp

@@ -56,11 +56,13 @@ jobs:
           git fetch --depth=1 origin "$SOURCE_SHA"
           git checkout --detach FETCH_HEAD
           sed -i "s@rtl9617c-packages.git;main@rtl9617c-packages.git^${RTL9617C_FEED_SHA}@; s@rtl9617c-toys.git;main@rtl9617c-toys.git^${TOYS_FEED_SHA}@" feeds.conf.default
+          sed -i '/^src-git video /d' feeds.conf.default
           ./scripts/feeds update -a
           git -C feeds/rtl9617c submodule update --init --recursive
           python3 "$GITHUB_WORKSPACE/tyfza1/prepare.py"
           ./scripts/feeds install -a
           ./scripts/feeds install -a -f -p rtl9617c
+          ./scripts/feeds uninstall luci-app-rtl9617c-qos
           git init /workdir/openclash
           git -C /workdir/openclash remote add origin https://github.com/vernesong/OpenClash.git
           git -C /workdir/openclash fetch --depth=1 origin "$OPENCLASH_SHA"
@@ -79,6 +81,10 @@ jobs:
             printf 'CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_%s=y\n' "$profile" >> .config
             printf 'CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_%s="-dnsmasq -tc-tiny"\n' "$profile" >> .config
             make defconfig 2>&1 | tee "$GITHUB_WORKSPACE/preflight/${profile}.log"
+            if grep -Eq 'error: recursive dependency|recursive dependency detected' "$GITHUB_WORKSPACE/preflight/${profile}.log"; then
+              echo '::error::Kconfig dependency cycle detected'
+              exit 1
+            fi
             cp .config "$GITHUB_WORKSPACE/preflight/configs/${profile}.config"
             python3 "$GITHUB_WORKSPACE/tyfza1/check-config.py" \
               "$GITHUB_WORKSPACE/preflight/configs/${profile}.config" \

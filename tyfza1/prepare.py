@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the one dependency adjustment needed by FTTR and OpenClash."""
+"""Apply checked RTL9617C-only dependency adjustments and record revisions."""
 import json
 import re
 import subprocess
@@ -11,6 +11,12 @@ text = fttr.read_text()
 text, count = re.subn(r'\+dnsmasq(?![\w-])', '+dnsmasq-full', text)
 if count != 1:
     raise SystemExit(f'Unexpected FTTR dnsmasq dependency: {count} matches')
+# These other platforms' kernel dependencies feed back into FTTR's own choice
+# through OpenWrt's generated Kconfig. This build exclusively targets RTL9617C.
+text, count = re.subn(
+    r'\s+\+FTTR_PLATFORM_(?:H3C_HM2004_DU|FIBERHOME_AN4475_G2):[^\s]+', '', text)
+if count != 3:
+    raise SystemExit(f'Unexpected foreign FTTR platform dependencies: {count}')
 fttr.write_text(text)
 
 image = (root / 'target/linux/rtl9617c/image/Makefile').read_text()
@@ -19,11 +25,17 @@ for profile in json.loads(Path(__file__).with_name('models.json').read_text()):
         raise SystemExit(f'Missing device profile: {profile}')
 
 revisions = {'source': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()}
-for name in ('packages', 'luci', 'routing', 'telephony', 'video', 'rtl9617c', 'rtl9617c_toys'):
+for name in ('packages', 'luci', 'routing', 'telephony', 'rtl9617c', 'rtl9617c_toys'):
     revisions[name] = subprocess.check_output(
         ['git', '-C', str(root / 'feeds' / name), 'rev-parse', 'HEAD'], text=True).strip()
 revisions['rtl9617c_submodules'] = subprocess.check_output(
     ['git', '-C', str(root / 'feeds/rtl9617c'), 'submodule', 'status', '--recursive'], text=True)
-revisions['local_adjustment'] = 'FTTR: +dnsmasq -> +dnsmasq-full; dnsmasq DHCPv6 disabled, odhcpd-ipv6only selected'
+revisions['local_adjustment'] = [
+    'FTTR: +dnsmasq -> +dnsmasq-full; DHCPv6/RA handled by odhcpd-ipv6only',
+    'FTTR: omit H3C/FiberHome-only package dependencies on this RTL9617C build',
+    'Legacy QoS v1 omitted from generated Kconfig to avoid reciprocal conflicts',
+    'Unneeded video feed omitted: incompatible Qt Kconfig definitions',
+    'Select audio-support and kmod-sound-core explicitly for built-in FXS',
+]
 (root / 'source-revisions.json').write_text(json.dumps(revisions, indent=2) + '\n')
 print(json.dumps(revisions, indent=2))

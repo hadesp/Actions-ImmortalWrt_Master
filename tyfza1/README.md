@@ -18,6 +18,9 @@ every required package and declared conflicts, then shares the exact prepared
 source with the model build jobs. Compilation cannot start unless all selected models pass.
 FTTR's plain dnsmasq dependency is replaced with dnsmasq-full; DHCPv6/RA remain
 with odhcpd-ipv6only. QoS v1, tc-tiny, and alternative FXS daemons are excluded.
+FTTR's foreign-platform dependencies and the unused video feed are omitted to
+avoid upstream Kconfig cycles. Audio support is selected explicitly so FXS
+packages stay built-in rather than being downgraded to optional modules.
 Each completed image must pass package manifest and board-ID checks before
 artifact upload or release. This verifies build consistency; device behavior
 still requires testing on the corresponding hardware.
