@@ -6,5 +6,9 @@
   "tianyi_tyfza1_2p5g": {
     "hardware": "2p5g-FPGA-1.0.4",
     "board": "tianyi,tyfza1-2p5g"
+  },
+  "tianyi_tyfza1_universal": {
+    "hardware": "4-model-universal-experimental",
+    "board": "tianyi,tyfza1-universal"
   }
 }

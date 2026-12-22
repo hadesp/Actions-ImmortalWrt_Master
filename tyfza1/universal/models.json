@@ -1,0 +1,6 @@
+{
+  "tianyi_tyfza1_2p5g": {"dts": "rtl9617c-tianyi-tyfza1-2p5g", "board": "tianyi,tyfza1-2p5g"},
+  "tianyi_tyfza1_2p5g_asic": {"dts": "rtl9617c-tianyi-tyfza1-2p5g-asic", "board": "tianyi,tyfza1-2p5g-asic"},
+  "tianyi_tyfza1_4ge": {"dts": "rtl9617c-tianyi-tyfza1-4ge", "board": "tianyi,tyfza1-4ge"},
+  "tianyi_tyfza1_4ge_asic": {"dts": "rtl9617c-tianyi-tyfza1-4ge-asic", "board": "tianyi,tyfza1-4ge-asic"}
+}

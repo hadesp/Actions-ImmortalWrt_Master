@@ -1,0 +1,38 @@
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -170,10 +170,22 @@
++#ifdef CONFIG_ARCH_REALTEK_TAURUS
++int __init tyfza1_universal_fixup(void *fdt);
++#endif
++
+ static void __init setup_machine_fdt(phys_addr_t dt_phys)
+ {
+ 	int size = 0;
+ 	void *dt_virt = fixmap_remap_fdt(dt_phys, &size, PAGE_KERNEL);
+ 	const char *name;
+ 
++#ifdef CONFIG_ARCH_REALTEK_TAURUS
++	if (dt_virt && tyfza1_universal_fixup(dt_virt) < 0) {
++		pr_crit("TYFZA1 universal: refusing an unidentified board\n");
++		while (true)
++			cpu_relax();
++	}
++#endif
++
+ 	if (dt_virt)
+ 		memblock_reserve(dt_phys, size);
+ 
+ 	/*
+--- a/arch/arm64/kernel/Makefile
++++ b/arch/arm64/kernel/Makefile
+@@ -88,3 +88,10 @@
+ 
+ # for cleaning
+ subdir- += vdso vdso32
++
++obj-$(CONFIG_ARCH_REALTEK_TAURUS) += tyfza1_universal.o
++CFLAGS_REMOVE_tyfza1_universal.o = $(CC_FLAGS_FTRACE) -fstack-protector -fstack-protector-strong
++CFLAGS_tyfza1_universal.o += -fno-stack-protector
++KASAN_SANITIZE_tyfza1_universal.o := n
++KCSAN_SANITIZE_tyfza1_universal.o := n
++KCOV_INSTRUMENT_tyfza1_universal.o := n

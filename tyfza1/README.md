@@ -3,7 +3,8 @@
 Builds the requested `tianyi_tyfza1_2p5g_asic` (ASIC / hardware 1.0.5) and
 `tianyi_tyfza1_2p5g` (FPGA / hardware 1.0.4) as separate images and independent
 build jobs. Manual runs can select either model or both 2.5G models.
-There is no combined image or four-model integration.
+Those two jobs keep separate images. A further experimental four-model target
+is documented in [universal/README.md](universal/README.md) and has its own workflow.
 Source and feed revisions are locked in `build-lock.env` to the versions checked
 on 2026-12-22. Both images use the same package requirements and their own DTS.
 
