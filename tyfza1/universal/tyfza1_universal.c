@@ -4,12 +4,12 @@
 #include "host-shim.h"
 #else
 #include <linux/errno.h>
-#include <linux/early_ioremap.h>
 #include <linux/init.h>
 #include <linux/io.h>
 #include <linux/kernel.h>
 #include <linux/libfdt.h>
 #include <linux/string.h>
+#include <asm/early_ioremap.h>
 #include <asm/sysreg.h>
 #endif
 

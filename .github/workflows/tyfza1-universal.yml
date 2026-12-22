@@ -25,7 +25,7 @@ env:
 
 concurrency:
   group: tyfza1-universal-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   preflight:
@@ -44,7 +44,7 @@ jobs:
       - name: Install configuration tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential flex bison gawk gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev file curl zstd device-tree-compiler libfdt-dev
+          sudo apt-get install -y build-essential flex bison gawk gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev file curl zstd device-tree-compiler libfdt-dev gcc-aarch64-linux-gnu bc libelf-dev patch xz-utils
           sudo mkdir -p /workdir
           sudo chown "$USER:$(id -gn)" /workdir
       - name: Test early hardware selection and preserve loader boot state
@@ -94,6 +94,10 @@ jobs:
               "$GITHUB_WORKSPACE/preflight/configs/${profile}.config" \
               "$GITHUB_WORKSPACE/tyfza1/packages.txt" "$profile"
           done
+      - name: Cross-compile the early selector against real ARM64 kernel headers
+        run: |
+          cd /workdir/openwrt
+          python3 "$GITHUB_WORKSPACE/tyfza1/universal/kernel-smoke.py" 2>&1 | tee "$GITHUB_WORKSPACE/preflight/kernel-object-smoke.log"
       - name: Include ARM64 OpenClash core and Chinese/offload defaults
         run: |
           source tyfza1/build-lock.env
@@ -199,6 +203,7 @@ jobs:
           cp source-revisions.json .config "$out/"
           cp "$GITHUB_WORKSPACE/tyfza1/build-lock.env" "$out/"
           cp "$GITHUB_WORKSPACE/preflight/configs/${PROFILE}.config.checks.json" "$out/preflight-checks.json"
+          cp "$GITHUB_WORKSPACE/preflight/kernel-object-smoke.json" "$out/"
           sha256sum files/etc/openclash/core/clash_meta > "$out/openclash-core.sha256"
           (cd "$out" && sha256sum *.itb > firmware-sha256sums)
           mkdir -p "$GITHUB_WORKSPACE/firmware"
