@@ -1,0 +1,68 @@
+name: TYFZA1 universal U-Boot identification test
+run-name: TYFZA1 U-Boot · UMM1001M + LED v2 · files only
+on:
+  push:
+    branches: [codex/tyfza1-uboot-universal-test-20261223]
+    paths: ['tyfza1-uboot/**', '.github/workflows/tyfza1-uboot-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: U-Boot test ${{ matrix.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.0.4', '1.0.5']
+    env:
+      BOARD: tianyi-tyfza1-v${{ matrix.version }}
+      UPSTREAM: 1f184ca86746f2c5af9b75fddfa9a398582a9f98
+      CROSS_COMPILE: aarch64-linux-gnu-
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Simulate chip identity, delayed startup and MDIO faults
+        run: |
+          cc -std=gnu11 -Wall -Wextra -Werror -O2 tyfza1-uboot/check.c -o /tmp/test-hwrev
+          /tmp/test-hwrev
+      - name: Install ARM64 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y bc bison build-essential ccache device-tree-compiler flex gcc-aarch64-linux-gnu libc6-dev-arm64-cross gzip libncurses-dev libssl-dev openssl pkg-config python3 python3-cryptography python3-jsonschema python3-pyelftools python3-setuptools python3-yaml swig u-boot-tools uuid-dev xz-utils
+      - name: Prepare pinned upstream
+        run: |
+          git init src
+          cd src
+          git fetch --depth=1 https://github.com/lyq1996/rtl9617c-uboot.git "$UPSTREAM"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$UPSTREAM"
+          python3 ../tyfza1-uboot/prepare.py
+          git diff --check
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - name: Build and verify both FIP slots against matching stock
+        working-directory: src
+        run: |
+          chmod +x build.sh tools/release/build_bl33.sh
+          ./build.sh "$BOARD" bl33 || { tail -n 90 "output/$BOARD/build.log"; exit 1; }
+          ./build.sh "$BOARD" pack
+          ./build.sh "$BOARD" verify
+          d="output/$BOARD"
+          test "$(stat -c%s "$d/$BOARD.boot.bin")" = 2097152
+          test "$(stat -c%s "$d/$BOARD.fip.bin")" = 786432
+          grep -aFq 'TYFZA1 test v2: UMM1001M=' "$d/u-boot-dtb.bin"
+          mkdir ../verified
+          cp "$d/$BOARD.boot.bin" "$d/$BOARD.fip.bin" "$d/$BOARD.manifest.json" ../verified/
+          sha256sum "$d/u-boot-dtb.bin" > ../verified/uboot-payload.sha256
+          cp ../tyfza1-uboot/README.md ../verified/
+          cd ../verified
+          sha256sum *.bin *.json > SHA256SUMS
+      - name: Save test files only
+        uses: actions/upload-artifact@v4
+        with:
+          name: TYFZA1-UMM-LED-test-v2-${{ matrix.version }}
+          path: verified/
+          retention-days: 30
+          if-no-files-found: error
