@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TYFZA1 · 离线生成 U-Boot 镜像</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#13283f;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:790px;margin:6vh auto;padding:0 22px}article{background:white;border:1px solid #dce4ee;padding:clamp(18px,4vw,36px);border-radius:20px}
+header{display:flex;align-items:center;justify-content:space-between;letter-spacing:.07em;font-weight:650;font-size:13px}header b{color:#086959;background:#dbf3e9;border-radius:6px;padding:3px 10px}
+h1{font-size:clamp(24px,5vw,33px);margin:25px 0 8px;line-height:1.3}p{color:#50667d;margin:8px 0 20px}label{padding:16px;border:1px solid #ccd8e4;border-radius:12px;display:block;margin-bottom:14px;font-weight:650}
+input{display:block;width:100%;margin-top:9px;color:#405770}input::file-selector-button{background:#eaf1fb;color:#1e5089;padding:9px 12px;cursor:pointer;border:none;border-radius:6px;margin-right:12px}
+aside{font-size:14px;background:#fff6df;padding:12px 16px;border-left:3px solid #dda630;margin:20px 0}button,a{background:#145da0;color:#fff;border:0;font:inherit;font-weight:650;padding:11px 18px;border-radius:10px;cursor:pointer;display:inline-block;text-decoration:none}button:disabled{opacity:.55;cursor:wait}a{background:#006854;margin-top:10px}[hidden]{display:none}output{display:block;white-space:pre-line;word-break:break-all;margin-top:18px;color:#076551}output.bad{color:#a32a23}small{display:block;color:#587184;margin:12px 2px;font-size:13px}
+</style>
+<main><article>
+<header>TYFZA1　/　U-BOOT V3 <b>离线 · 测试版</b></header>
+<h1>从本机备份生成启动镜像</h1>
+<p>适用于 2.5G 和全千兆的 ASIC、FPGA 机型。仅在浏览器本地处理，不上传文件，不连接设备。</p>
+<label>1　这台设备的完整 boot 分区备份（2 MiB）<input id="backup" type="file"></label>
+<label>2　四款共用的已签名 BL33 文件<input id="update" type="file" accept=".bl33"></label>
+<aside>请使用目标设备自己的备份并另存原件。工具保留 BL2、BL31、GPT 和保留区。输出仅供 U-Boot 的完整 mtd0 更新入口，不能用于 LuCI。请勿在断电风险下写入。</aside>
+<button id="check">验证并生成</button>
+<output id="msg" aria-live="polite"></output>
+<a hidden id="save">保存完整 .boot.bin</a>
+</article><small>签名校验使用 Windows 签名密钥对应的公钥。建议在新版 Edge 或 Chrome 中直接打开本文件。</small></main>
+<script>
+const PUB='@@PUBLIC@@';
+const U=(b,i)=>new DataView(b.buffer,b.byteOffset,b.byteLength).getUint32(i,true);
+function requireOK(ok,message='文件布局不符合 TYFZA1 要求，已停止。'){if(!ok)throw Error(message)}
+const eq=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
+const hash=async b=>new Uint8Array(await crypto.subtle.digest('SHA-256',b));
+const text=(b,i,l)=>new TextDecoder().decode(b.subarray(i,i+l));
+function crc(b){let x=-1;for(let v of b){x^=v;for(let k=0;k<8;k++)x=(x>>>1)^((x&1)?0xedb88320:0)}return (~x)>>>0}
+const off=[262144,1048576], span=786432;
+function gpt(b,used){
+ let prev;
+ for(let [h,e] of [[512,1024],[2096640,2080256]]){
+  let a=b.slice(h,h+92),t=b.slice(e,e+16384),expected=U(a,16);
+  requireOK(text(a,0,8)==='EFI PART'&&U(a,12)===92&&U(a,80)===128&&U(a,84)===128);
+  a.fill(0,16,20);
+  requireOK(crc(a)===expected&&crc(t)===U(a,88)&&(!prev||eq(prev,t)),'GPT 校验失败，需完整 boot 备份。');
+  prev=t;
+  for(let j=0;j<2;j++){
+   let start=U(t,j*128+32),end=U(t,j*128+40);
+   requireOK(!U(t,j*128+36)&&!U(t,j*128+44)&&start===off[j]/512&&end>=start&&end<start+span/512&&(end-start+1)*512>=used);
+  }
+ }
+}
+function parts(b){
+ requireOK(U(b,0)===0xaa640001);
+ let at=416, a=[];
+ const ids=['5ff9ec0b4d223e4da544c39d81c73f0a','47d4086d4cfe98469b952950cbbd5a00','d6d0eea7fcead54b97829934f234b6e4'];
+ for(let i=0;i<9;i++){
+  let p=16+40*i,n=U(b,p+24);
+  if(i<3)requireOK(hex(b.slice(p,p+16))===ids[i]);
+  requireOK(n>0&&U(b,p+16)===at&&!U(b,p+20)&&!U(b,p+28)&&at+n<=span);
+  a.push(b.slice(at,at+n));at+=n
+ }
+ requireOK(b.slice(376,392).every(x=>!x)&&U(b,392)===at&&!U(b,396));
+ return {a,at};
+}
+async function build(boot,file){
+ requireOK(boot.length===2097152,'请选择本机完整的 2 MiB boot 备份。');
+ requireOK(file.length>=1304&&file.length<=524288&&text(file,0,8)==='TYFBL331'&&U(file,12)===2,'文件类型错误，需要签名版 .bl33。');
+ let data=file.slice(0,-256),sig=file.slice(-256);
+ let key=await crypto.subtle.importKey('spki',Uint8Array.from(atob(PUB),c=>c.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+ requireOK(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,sig,data),'签名验证失败。请核对公钥、更新文件和来源。');
+ let len=U(data,8),bl33=data.slice(16,16+len),pos=16+len;
+ requireOK(len>0&&len<=466854&&bl33.length===len);
+ let [x,y]=off.map(z=>parts(boot.slice(z,z+span)));
+ for(let i=0;i<3;i++)requireOK(eq(x.a[i],y.a[i]),'原机两个启动槽的内容不一致。');
+ gpt(boot,Math.max(x.at,y.at));
+ let [b2,b31]=x.a,h2=await hash(b2),h31=await hash(b31),slot=null,version;
+ for(let v of ['1.0.4','1.0.5']){
+  requireOK(pos+516<=data.length);
+  let n=U(data,pos+96);
+  requireOK(n>0&&n<=32768&&pos+516+n<=data.length);
+  if(eq(h2,data.slice(pos,pos+32))&&eq(h31,data.slice(pos+32,pos+64))){
+   requireOK(!slot);version=v;
+   slot=new Uint8Array(span).fill(255);let w=0;
+   for(let buf of [data.slice(pos+100,pos+516),b2,b31,bl33,data.slice(pos+516,pos+516+n)]){
+    requireOK(w+buf.length<=span);slot.set(buf,w);w+=buf.length;
+   }
+   requireOK(eq(await hash(slot),data.slice(pos+64,pos+96)),'启动槽 SHA-256 校验失败。');
+   let built=parts(slot);gpt(boot,built.at);
+   requireOK(eq(built.a[0],b2)&&eq(built.a[1],b31)&&eq(built.a[2],bl33));
+  }
+  pos+=516+n;
+ }
+ requireOK(pos===data.length&&slot,'无法匹配本机 BL2 和 BL31，未生成镜像。');
+ let image=boot.slice();for(let z of off)image.set(slot,z);
+ return {image,version,sha:hex(await hash(image)),unchanged:eq(image,boot)};
+}
+</script>
+<script>
+const el=id=>document.getElementById(id),save=el('save'),msg=el('msg');
+function clearResult(){if(save.href)URL.revokeObjectURL(save.href);save.hidden=true;msg.textContent='';msg.className=''}
+for(let id of ['backup','update'])el(id).onchange=clearResult;
+el('check').onclick=async()=>{
+ clearResult();let a=el('backup').files[0],b=el('update').files[0];
+ try{
+  for(let id of ['backup','update','check'])el(id).disabled=true;
+  requireOK(a&&b,'请选择两个输入文件。');requireOK(a.size===2097152&&b.size<=524288,'输入文件大小不匹配。');
+  requireOK(globalThis.crypto?.subtle,'当前浏览器不支持本地验签，请用新版 Edge 或 Chrome。');
+  let {image,version,sha,unchanged}=await build(new Uint8Array(await a.arrayBuffer()),new Uint8Array(await b.arrayBuffer()));
+  msg.textContent='匹配 '+version+' 启动基准，签名与双槽校验通过。\nSHA-256　'+sha+(unchanged?'\n镜像内容完全相同，无需重复写入。':'');
+  save.download='TYFZA1-local-'+version+'.boot.bin';save.href=URL.createObjectURL(new Blob([image]));save.hidden=false;
+ }catch(e){msg.className='bad';msg.textContent=e.message}
+ finally{for(let id of ['backup','update','check'])el(id).disabled=false}
+};
+</script></html>

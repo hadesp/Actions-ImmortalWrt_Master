@@ -1,5 +1,5 @@
-name: TYFZA1 universal U-Boot identification test
-run-name: TYFZA1 U-Boot · UMM1001M + LED v2 · files only
+name: TYFZA1 universal BL33 and offline builder
+run-name: TYFZA1 · BL33 v3 · one build for all four models
 on:
   push:
     branches: [codex/tyfza1-uboot-universal-test-20261223]
@@ -9,60 +9,68 @@ permissions:
   contents: read
 jobs:
   build:
-    name: U-Boot test ${{ matrix.version }}
+    name: Build one BL33 and verify both stock baselines
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        version: ['1.0.4', '1.0.5']
+    timeout-minutes: 35
     env:
-      BOARD: tianyi-tyfza1-v${{ matrix.version }}
       UPSTREAM: 1f184ca86746f2c5af9b75fddfa9a398582a9f98
       CROSS_COMPILE: aarch64-linux-gnu-
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Simulate chip identity, delayed startup and MDIO faults
+      - name: Simulate hardware detection
         run: |
           cc -std=gnu11 -Wall -Wextra -Werror -O2 tyfza1-uboot/check.c -o /tmp/test-hwrev
           /tmp/test-hwrev
-      - name: Install ARM64 build dependencies
+      - name: Install build dependencies
         run: |
-          sudo apt-get update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 update
           sudo apt-get install --no-install-recommends -y bc bison build-essential ccache device-tree-compiler flex gcc-aarch64-linux-gnu libc6-dev-arm64-cross gzip libncurses-dev libssl-dev openssl pkg-config python3 python3-cryptography python3-jsonschema python3-pyelftools python3-setuptools python3-yaml swig u-boot-tools uuid-dev xz-utils
-      - name: Prepare pinned upstream
+      - name: Integrate staged upload endpoint and web interface
         run: |
           git init src
           cd src
           git fetch --depth=1 https://github.com/lyq1996/rtl9617c-uboot.git "$UPSTREAM"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$UPSTREAM"
-          python3 ../tyfza1-uboot/prepare.py
+          python3 ../tyfza1-uboot/install.py
           git diff --check
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
-      - name: Build and verify both FIP slots against matching stock
+      - name: Cross-compile BL33 once
         working-directory: src
         run: |
           chmod +x build.sh tools/release/build_bl33.sh
-          ./build.sh "$BOARD" bl33 || { tail -n 90 "output/$BOARD/build.log"; exit 1; }
-          ./build.sh "$BOARD" pack
-          ./build.sh "$BOARD" verify
-          d="output/$BOARD"
-          test "$(stat -c%s "$d/$BOARD.boot.bin")" = 2097152
-          test "$(stat -c%s "$d/$BOARD.fip.bin")" = 786432
-          grep -aFq 'TYFZA1 test v2: UMM1001M=' "$d/u-boot-dtb.bin"
-          mkdir ../verified
-          cp "$d/$BOARD.boot.bin" "$d/$BOARD.fip.bin" "$d/$BOARD.manifest.json" ../verified/
-          sha256sum "$d/u-boot-dtb.bin" > ../verified/uboot-payload.sha256
-          cp ../tyfza1-uboot/README.md ../verified/
+          board=tianyi-tyfza1-v1.0.4
+          ./build.sh "$board" bl33 || { grep -iE 'error:|undefined reference|fatal' "output/$board/build.log" | tail -50 || true; tail -80 "output/$board/build.log"; exit 1; }
+          grep -Fxq CONFIG_RSA_VERIFY_WITH_PKEY=y "output/$board/.config"
+          grep -Fxq CONFIG_RSA_SOFTWARE_EXP=y "output/$board/.config"
+          grep -aFq 'BL33: both slots verified' "output/$board/u-boot-dtb.bin"
+      - name: Verify TF-A images and generate common update and offline tool
+        working-directory: src
+        run: |
+          for version in 1.0.4 1.0.5; do
+            board=tianyi-tyfza1-v$version
+            python3 tools/release/pack_boot.py pack --board "$board" --bl33 output/tianyi-tyfza1-v1.0.4/bl33.bin
+            ./build.sh "$board" verify
+          done
+          cmp output/tianyi-tyfza1-v1.0.4/bl33.bin output/tianyi-tyfza1-v1.0.5/bl33.bin
+          python3 ../tyfza1-uboot/bundle.py
+      - name: Simulate both flash layouts, invalid signatures and interrupted writes
+        working-directory: src
+        run: |
+          cc -std=gnu11 -O2 -Wall -Werror -Iboard/realtek/failsafe ../tyfza1-uboot/flash-test.c -lcrypto -o /tmp/flash-test
+          for version in 1.0.4 1.0.5; do
+            b=tianyi-tyfza1-v$version
+            /tmp/flash-test tools/release/stocks/$b/stock-mtd0.bin ../verified/$b.boot.bin ../verified/TYFZA1.unsigned
+          done
+          node ../tyfza1-uboot/test-offline.cjs
           cd ../verified
-          sha256sum *.bin *.json > SHA256SUMS
-      - name: Save test files only
+          sha256sum *.bin *.json *.unsigned *.html README.md > SHA256SUMS
+      - name: Save verified files for local signing
         uses: actions/upload-artifact@v4
         with:
-          name: TYFZA1-UMM-LED-test-v2-${{ matrix.version }}
+          name: TYFZA1-BL33-v3-for-local-signing
           path: verified/
           retention-days: 30
           if-no-files-found: error
