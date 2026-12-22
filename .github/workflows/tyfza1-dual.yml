@@ -1,0 +1,239 @@
+name: TYFZA1 Unified ImmortalWrt
+run-name: TYFZA1 ${{ inputs.models || '2p5g-both' }} · 2026-12-22 · OpenClash/QoS/IPTV/中文
+
+on:
+  push:
+    branches: [codex/tyfza1-dual-latest-20261222]
+    paths: [.github/workflows/tyfza1-dual.yml, 'tyfza1/**']
+  workflow_dispatch:
+    inputs:
+      models:
+        description: '机型：默认两款2.5G；all-four为四款全编'
+        type: choice
+        default: 2p5g-both
+        options:
+          - 2p5g-both
+          - all-four
+          - tianyi_tyfza1_2p5g_asic
+          - tianyi_tyfza1_2p5g
+          - tianyi_tyfza1_4ge_asic
+          - tianyi_tyfza1_4ge
+
+permissions:
+  contents: write
+
+env:
+  TZ: Asia/Shanghai
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: tyfza1-dual-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Check selected models and package conflicts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      matrix: ${{ steps.models.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select models from the unified four-model table
+        id: models
+        env:
+          MODEL_SELECTION: ${{ inputs.models || '2p5g-both' }}
+        run: python3 tyfza1/select-models.py
+      - name: Install configuration tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential flex bison gawk gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync unzip zlib1g-dev file curl zstd
+          sudo mkdir -p /workdir
+          sudo chown "$USER:$(id -gn)" /workdir
+      - name: Fetch latest checked source, feeds and OpenClash
+        run: |
+          source tyfza1/build-lock.env
+          git init /workdir/openwrt
+          cd /workdir/openwrt
+          git remote add origin https://github.com/crysister/rtl9617c-immortalwrt.git
+          git fetch --depth=1 origin "$SOURCE_SHA"
+          git checkout --detach FETCH_HEAD
+          sed -i "s@rtl9617c-packages.git;main@rtl9617c-packages.git^${RTL9617C_FEED_SHA}@; s@rtl9617c-toys.git;main@rtl9617c-toys.git^${TOYS_FEED_SHA}@" feeds.conf.default
+          ./scripts/feeds update -a
+          git -C feeds/rtl9617c submodule update --init --recursive
+          python3 "$GITHUB_WORKSPACE/tyfza1/prepare.py"
+          ./scripts/feeds install -a
+          ./scripts/feeds install -a -f -p rtl9617c
+          git init /workdir/openclash
+          git -C /workdir/openclash remote add origin https://github.com/vernesong/OpenClash.git
+          git -C /workdir/openclash fetch --depth=1 origin "$OPENCLASH_SHA"
+          git -C /workdir/openclash checkout --detach FETCH_HEAD
+          test ! -e package/luci-app-openclash
+          cp -a /workdir/openclash/luci-app-openclash package/
+      - name: Resolve and verify both device configurations
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/preflight/configs"
+          cd /workdir/openwrt
+          for profile in $(python3 -c 'import json,os; print(" ".join(x["profile"] for x in json.load(open(os.environ["GITHUB_WORKSPACE"]+"/preflight/matrix.json"))["include"]))'); do
+            cp "$GITHUB_WORKSPACE/tyfza1/common.config" .config
+            while IFS= read -r package; do
+              [ -n "$package" ] && printf 'CONFIG_PACKAGE_%s=y\n' "$package" >> .config
+            done < "$GITHUB_WORKSPACE/tyfza1/packages.txt"
+            printf 'CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_%s=y\n' "$profile" >> .config
+            printf 'CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_%s="-dnsmasq -tc-tiny"\n' "$profile" >> .config
+            make defconfig 2>&1 | tee "$GITHUB_WORKSPACE/preflight/${profile}.log"
+            cp .config "$GITHUB_WORKSPACE/preflight/configs/${profile}.config"
+            python3 "$GITHUB_WORKSPACE/tyfza1/check-config.py" \
+              "$GITHUB_WORKSPACE/preflight/configs/${profile}.config" \
+              "$GITHUB_WORKSPACE/tyfza1/packages.txt" "$profile"
+          done
+      - name: Include ARM64 OpenClash core and Chinese/offload defaults
+        run: |
+          source tyfza1/build-lock.env
+          cd /workdir/openwrt
+          mkdir -p files/etc/openclash/core files/etc/uci-defaults /workdir/core
+          curl -fL --retry 3 --connect-timeout 20 \
+            "https://raw.githubusercontent.com/vernesong/OpenClash/${OPENCLASH_CORE_SHA}/master/meta/clash-linux-arm64.tar.gz" \
+            -o /workdir/core.tar.gz
+          tar -xzf /workdir/core.tar.gz -C /workdir/core
+          core=$(find /workdir/core -type f -name 'clash*' -print -quit)
+          test -n "$core"
+          file "$core" | grep -q 'ARM aarch64'
+          install -m0755 "$core" files/etc/openclash/core/clash_meta
+          install -m0755 "$GITHUB_WORKSPACE/tyfza1/defaults.sh" files/etc/uci-defaults/zz-tyfza1-defaults
+          cp "$GITHUB_WORKSPACE/tyfza1/build-lock.env" "$GITHUB_WORKSPACE/preflight/"
+          cp source-revisions.json "$GITHUB_WORKSPACE/preflight/"
+          sha256sum files/etc/openclash/core/clash_meta > "$GITHUB_WORKSPACE/preflight/openclash-core.sha256"
+      - name: Share verified source with both builds
+        run: |
+          tar -I 'zstd -T2 -3' -cf "$GITHUB_WORKSPACE/prepared-source.tar.zst" -C /workdir openwrt
+          echo 'All selected model package/configuration checks passed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Save prepared source
+        uses: actions/upload-artifact@v4
+        with:
+          name: tyfza1-verified-source
+          path: prepared-source.tar.zst
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+      - name: Save configuration checks
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tyfza1-preflight-checks
+          path: preflight/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  build:
+    name: Build ${{ matrix.hardware }}
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    env:
+      PROFILE: ${{ matrix.profile }}
+      HARDWARE: ${{ matrix.hardware }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies and recover runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld llvm flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3 python3-setuptools python3-pyelftools rsync unzip zlib1g-dev file wget curl ccache libelf-dev libgmp3-dev libmpc-dev libmpfr-dev libyaml-dev libreadline-dev libtool pkgconf asciidoc antlr3 autoconf automake autopoint binutils bzip2 cmake cpio device-tree-compiler fastjar gperf help2man intltool libglib2.0-dev libltdl-dev libz-dev ninja-build p7zip-full patch python3-ply python3-docutils qemu-utils re2c scons squashfs-tools subversion swig texinfo uglifyjs xmlto xxd zstd
+          sudo mkdir -p /workdir
+          sudo chown "$USER:$(id -gn)" /workdir
+          rustup target add aarch64-unknown-linux-musl
+          df -h /
+      - uses: actions/download-artifact@v4
+        with:
+          name: tyfza1-verified-source
+          path: /workdir
+      - uses: actions/download-artifact@v4
+        with:
+          name: tyfza1-preflight-checks
+          path: preflight
+      - name: Restore exact checked source and model configuration
+        run: |
+          tar -I zstd -xf /workdir/prepared-source.tar.zst -C /workdir
+          rm /workdir/prepared-source.tar.zst
+          cp "preflight/configs/${PROFILE}.config" /workdir/openwrt/.config
+          cd /workdir/openwrt
+          make defconfig > final-defconfig.log 2>&1
+          python3 "$GITHUB_WORKSPACE/tyfza1/check-config.py" .config "$GITHUB_WORKSPACE/tyfza1/packages.txt" "$PROFILE"
+      - name: Restore source-download and compiler caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            /workdir/openwrt/dl
+            /workdir/ccache
+          key: tyfza1-dual-v1-${{ runner.os }}-${{ hashFiles('tyfza1/build-lock.env', 'tyfza1/packages.txt') }}-${{ matrix.hardware }}
+          restore-keys: |
+            tyfza1-dual-v1-${{ runner.os }}-${{ hashFiles('tyfza1/build-lock.env', 'tyfza1/packages.txt') }}-
+            tyfza1-dual-v1-${{ runner.os }}-
+      - name: Download source packages
+        working-directory: /workdir/openwrt
+        run: |
+          make download -j8 > download.log 2>&1 || { tail -n 160 download.log; exit 1; }
+      - name: Compile firmware
+        working-directory: /workdir/openwrt
+        run: |
+          if ! make -j"$(nproc)" > build.log 2>&1; then
+            tail -n 80 build.log
+            make -j1 V=s > retry.log 2>&1 || { tail -n 200 retry.log; exit 1; }
+          fi
+      - name: Verify actual image packages and exact board ID
+        working-directory: /workdir/openwrt
+        run: |
+          python3 "$GITHUB_WORKSPACE/tyfza1/verify-firmware.py" "$PROFILE" "$GITHUB_WORKSPACE/tyfza1/packages.txt"
+          out=bin/targets/rtl9617c/generic
+          cp source-revisions.json .config "$out/"
+          cp "$GITHUB_WORKSPACE/tyfza1/build-lock.env" "$out/"
+          cp "$GITHUB_WORKSPACE/preflight/configs/${PROFILE}.config.checks.json" "$out/preflight-checks.json"
+          sha256sum files/etc/openclash/core/clash_meta > "$out/openclash-core.sha256"
+          (cd "$out" && sha256sum *.itb > firmware-sha256sums)
+          mkdir -p "$GITHUB_WORKSPACE/firmware"
+          cp "$out/"*.itb "$out/"*.manifest "$out/"*.json "$out/.config" \
+            "$out/build-lock.env" "$out/openclash-core.sha256" "$out/firmware-sha256sums" "$GITHUB_WORKSPACE/firmware/"
+      - name: Save logs even if compilation fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tyfza1-${{ matrix.hardware }}-diagnostics
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: ignore
+          path: |
+            /workdir/openwrt/*.log
+            /workdir/openwrt/.config
+            /workdir/openwrt/.config.checks.json
+            /workdir/openwrt/source-revisions.json
+      - name: Save verified firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: tyfza1-${{ matrix.hardware }}-immortalwrt-openclash-zh
+          path: firmware/
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: error
+      - name: Publish matching model download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="tyfza1-${HARDWARE}-20261222-${GITHUB_RUN_NUMBER}"
+          cat > release-notes.md <<EOF
+          TYFZA1 ${HARDWARE} — ImmortalWrt (source 683c49de1d5b)
+
+          Profile: ${PROFILE}
+          Includes OpenClash + ARM64 Meta core, PE/WFO and hardware flow offload,
+          QoS v2/DPI, IPTV v2, PON/FTTR/FXS and Simplified Chinese LuCI.
+          Both configurations passed preflight. This image passed package manifest
+          and sysupgrade board-ID checks. Hardware operation still needs device testing.
+          OpenClash starts disabled until a subscription is configured.
+          Check the ASIC/FPGA model before selecting the sysupgrade image.
+          EOF
+          gh release create "$tag" firmware/* firmware/.config --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "TYFZA1 ${HARDWARE} ImmortalWrt 2026-12-22" --notes-file release-notes.md
+          echo "Download: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
