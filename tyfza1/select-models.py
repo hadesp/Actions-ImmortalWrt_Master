@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One model table for all four TYFZA1 variants; default to both 2.5G models."""
+"""Select separate 2.5G ASIC and FPGA builds."""
 import json
 import os
 from pathlib import Path
@@ -8,8 +8,6 @@ models = json.loads(Path(__file__).with_name('models.json').read_text())
 selection = os.environ.get('MODEL_SELECTION', '2p5g-both')
 if selection == '2p5g-both':
     selected = [p for p in models if '_2p5g' in p]
-elif selection == 'all-four':
-    selected = list(models)
 elif selection in models:
     selected = [selection]
 else:

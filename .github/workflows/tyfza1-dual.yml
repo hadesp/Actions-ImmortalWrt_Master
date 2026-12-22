@@ -1,4 +1,4 @@
-name: TYFZA1 Unified ImmortalWrt
+name: TYFZA1 Separate ASIC and FPGA Builds
 run-name: TYFZA1 ${{ inputs.models || '2p5g-both' }} · 2026-12-22 · OpenClash/QoS/IPTV/中文
 
 on:
@@ -8,16 +8,13 @@ on:
   workflow_dispatch:
     inputs:
       models:
-        description: '机型：默认两款2.5G；all-four为四款全编'
+        description: '分别编译两款2.5G，也可只选ASIC或FPGA'
         type: choice
         default: 2p5g-both
         options:
           - 2p5g-both
-          - all-four
           - tianyi_tyfza1_2p5g_asic
           - tianyi_tyfza1_2p5g
-          - tianyi_tyfza1_4ge_asic
-          - tianyi_tyfza1_4ge
 
 permissions:
   contents: write
@@ -39,7 +36,7 @@ jobs:
       matrix: ${{ steps.models.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
-      - name: Select models from the unified four-model table
+      - name: Select separate ASIC and FPGA builds
         id: models
         env:
           MODEL_SELECTION: ${{ inputs.models || '2p5g-both' }}

@@ -6,13 +6,5 @@
   "tianyi_tyfza1_2p5g": {
     "hardware": "2p5g-FPGA-1.0.4",
     "board": "tianyi,tyfza1-2p5g"
-  },
-  "tianyi_tyfza1_4ge_asic": {
-    "hardware": "4GE-ASIC",
-    "board": "tianyi,tyfza1-4ge-asic"
-  },
-  "tianyi_tyfza1_4ge": {
-    "hardware": "4GE-FPGA",
-    "board": "tianyi,tyfza1-4ge"
   }
 }

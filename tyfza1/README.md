@@ -1,10 +1,9 @@
-# TYFZA1 unified build
+# TYFZA1 separate 2.5G builds
 
-One workflow and one shared package configuration cover all four variants in
-`models.json`: 2.5G ASIC, 2.5G FPGA, 4GE ASIC and 4GE FPGA. The default run builds
-the requested `tianyi_tyfza1_2p5g_asic` (ASIC / hardware 1.0.5) and
-`tianyi_tyfza1_2p5g` (FPGA / hardware 1.0.4) as separate images. Manual runs can
-select either model, both 2.5G models, or all four.
+Builds the requested `tianyi_tyfza1_2p5g_asic` (ASIC / hardware 1.0.5) and
+`tianyi_tyfza1_2p5g` (FPGA / hardware 1.0.4) as separate images and independent
+build jobs. Manual runs can select either model or both 2.5G models.
+There is no combined image or four-model integration.
 Source and feed revisions are locked in `build-lock.env` to the versions checked
 on 2026-12-22. Both images use the same package requirements and their own DTS.
 
