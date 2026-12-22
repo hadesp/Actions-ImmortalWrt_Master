@@ -81,11 +81,12 @@ jobs:
             printf 'CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_%s=y\n' "$profile" >> .config
             printf 'CONFIG_TARGET_DEVICE_PACKAGES_rtl9617c_generic_DEVICE_%s="-dnsmasq -tc-tiny"\n' "$profile" >> .config
             make defconfig 2>&1 | tee "$GITHUB_WORKSPACE/preflight/${profile}.log"
+            cp .config "$GITHUB_WORKSPACE/preflight/configs/${profile}.config"
             if grep -Eq 'error: recursive dependency|recursive dependency detected' "$GITHUB_WORKSPACE/preflight/${profile}.log"; then
+              cp tmp/.config-package.in tmp/.packageinfo "$GITHUB_WORKSPACE/preflight/"
               echo '::error::Kconfig dependency cycle detected'
               exit 1
             fi
-            cp .config "$GITHUB_WORKSPACE/preflight/configs/${profile}.config"
             python3 "$GITHUB_WORKSPACE/tyfza1/check-config.py" \
               "$GITHUB_WORKSPACE/preflight/configs/${profile}.config" \
               "$GITHUB_WORKSPACE/tyfza1/packages.txt" "$profile"

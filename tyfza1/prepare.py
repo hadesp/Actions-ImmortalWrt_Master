@@ -17,6 +17,9 @@ text, count = re.subn(
     r'\s+\+FTTR_PLATFORM_(?:H3C_HM2004_DU|FIBERHOME_AN4475_G2):[^\s]+', '', text)
 if count != 3:
     raise SystemExit(f'Unexpected foreign FTTR platform dependencies: {count}')
+text, count = re.subn(r'\+FTTR_PLATFORM_TIANYI_TYFZA1:', '+', text)
+if count != 2:
+    raise SystemExit(f'Unexpected TYFZA1 FTTR dependencies: {count}')
 fttr.write_text(text)
 
 image = (root / 'target/linux/rtl9617c/image/Makefile').read_text()
@@ -32,7 +35,7 @@ revisions['rtl9617c_submodules'] = subprocess.check_output(
     ['git', '-C', str(root / 'feeds/rtl9617c'), 'submodule', 'status', '--recursive'], text=True)
 revisions['local_adjustment'] = [
     'FTTR: +dnsmasq -> +dnsmasq-full; DHCPv6/RA handled by odhcpd-ipv6only',
-    'FTTR: omit H3C/FiberHome-only package dependencies on this RTL9617C build',
+    'FTTR: use unconditional TYFZA1 dependencies and omit other-platform dependencies on this RTL9617C-only build',
     'Legacy QoS v1 omitted from generated Kconfig to avoid reciprocal conflicts',
     'Unneeded video feed omitted: incompatible Qt Kconfig definitions',
     'Select audio-support and kmod-sound-core explicitly for built-in FXS',
