@@ -47,4 +47,12 @@ shutil.copyfile(here / 'tyfza1_universal.c', kernel_source)
 shutil.copyfile(here / 'kernel.patch', root / 'target/linux/rtl9617c/patches-6.18/990-tyfza1-universal-early-dtb.patch')
 shutil.copyfile(here / 'make-bootstrap.py', root / 'scripts/mkits-tyfza1-universal.py')
 shutil.copyfile(here / 'models.json', root / 'scripts/tyfza1-universal-models.json')
+# tools-only already builds dumpimage, but upstream installs only mkimage and
+# mkenvimage. Install its matching host extractor for the final FIT checks.
+mkimage = root / 'tools/mkimage/Makefile'
+tools = mkimage.read_text()
+anchor = '\t$(CP) $(HOST_BUILD_DIR)/tools/mkimage $(STAGING_DIR_HOST)/bin/'
+if tools.count(anchor) != 1:
+    raise SystemExit('Unexpected mkimage host installation rules')
+mkimage.write_text(tools.replace(anchor, anchor + '\n\t$(CP) $(HOST_BUILD_DIR)/tools/dumpimage $(STAGING_DIR_HOST)/bin/'))
 print('Added separate universal profile, four board DTBs, and early selector kernel patch')
