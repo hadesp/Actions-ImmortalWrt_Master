@@ -1,0 +1,43 @@
+name: Publish verified TYFZA1 universal v2
+on:
+  push:
+    branches: [codex/tyfza1-universal-20261222]
+    paths: [.github/workflows/tyfza1-publish-v2.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'hadesp/Actions-ImmortalWrt_Master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: tyfza1-4-model-universal-experimental-20261223-4
+      BUILD: 47dbbc312d1efca537cf8e31052c98dc13b52a94
+    steps:
+      - name: Retrieve immutable firmware from build 51106395552
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/17586181547"
+          test "$(gh api "$api" --jq .workflow_run.head_sha)" = "$BUILD"
+          curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/$api/zip" -o artifact.zip
+          echo '93b9a88b263ea8e9325669d17b7ac0ef34bf1976d1f1815bc11b7044efbce8f0  artifact.zip' | sha256sum -c -
+          unzip -q artifact.zip -d firmware
+          cd firmware
+          sha256sum -c firmware-sha256sums
+          test -s immortalwrt-rtl9617c-generic-tianyi_tyfza1_universal-squashfs-sysupgrade.itb
+          jq -e '.package_check == "passed" and (.supported_devices | length == 4) and (.boot_selection | contains("UMM1001M"))' firmware-verification.json
+      - name: Publish existing v2 files as prerelease
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'EOF'
+          TYFZA1 四款通用实验版 V2
+
+          使用 UMM1001M 双读识别 ASIC，保留 GPIO 后备判断，修正保留配置升级时的默认网口灯映射。包含 OpenClash、PE/WFO、QoS、IPTV 和中文 LuCI。四款设备尚未全部实机验证。
+
+          系统升级使用 squashfs-sysupgrade.itb，内存测试使用 initramfs-recovery.itb。请勿用作 U-Boot 镜像。
+
+          构建提交为 47dbbc312d1efca537cf8e31052c98dc13b52a94，来自 [GitHub Actions 原始构建](https://github.com/hadesp/Actions-ImmortalWrt_Master/actions/runs/51106395552)。本次仅补发已校验的原始文件。
+          EOF
+          gh release create "$TAG" firmware/* firmware/.config --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "TYFZA1 四款通用实验版 V2 · ASIC 识别与 LED 修复" --notes-file notes.md
